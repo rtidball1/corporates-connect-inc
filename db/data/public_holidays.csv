@@ -1,0 +1,49 @@
+holiday_date,name,country,province_or_state
+2027-01-01,New Year's Day,CA,
+2027-02-15,Louis Riel Day,CA,CA-MB
+2027-02-15,Islander Day,CA,CA-PE
+2027-02-15,Heritage Day,CA,CA-NS
+2027-02-15,Family Day,CA,"CA-AB, CA-BC, CA-NB, CA-ON, CA-SK"
+2027-03-17,Saint Patrick's Day,CA,CA-NL
+2027-03-26,Good Friday,CA,
+2027-03-29,Easter Monday,CA,"CA-AB, CA-PE"
+2027-04-23,Saint George's Day,CA,CA-NL
+2027-05-24,National Patriots' Day,CA,CA-QC
+2027-05-24,Victoria Day,CA,
+2027-06-21,National Aboriginal Day,CA,CA-NT
+2027-06-24,Discovery Day,CA,CA-NL
+2027-06-24,National Holiday,CA,CA-QC
+2027-07-01,Canada Day,CA,
+2027-07-12,Orangemen's Day,CA,CA-NL
+2027-08-02,Civic Holiday,CA,"CA-MB, CA-NL, CA-NT, CA-NU, CA-ON"
+2027-08-02,British Columbia Day,CA,CA-BC
+2027-08-02,Heritage Day,CA,"CA-AB, CA-YT"
+2027-08-02,New Brunswick Day,CA,CA-NB
+2027-08-02,Natal Day,CA,CA-NS
+2027-08-02,Saskatchewan Day,CA,CA-SK
+2027-08-16,Gold Cup Parade Day,CA,CA-PE
+2027-08-16,Discovery Day,CA,CA-YT
+2027-09-06,Labour Day,CA,
+2027-09-30,National Day for Truth and Reconciliation,CA,
+2027-10-11,Thanksgiving,CA,
+2027-11-11,Armistice Day,CA,CA-NL
+2027-11-11,Remembrance Day,CA,"CA-AB, CA-BC, CA-NB, CA-NT, CA-NS, CA-NU, CA-PE, CA-SK, CA-YT"
+2027-12-25,Christmas Day,CA,
+2027-12-26,St. Stephen's Day,CA,"CA-AB, CA-NB, CA-NS, CA-ON, CA-PE"
+2027-01-01,New Year's Day,US,
+2027-01-18,"Martin Luther King, Jr. Day",US,
+2027-02-12,Lincoln's Birthday,US,"US-CA, US-CT, US-IL, US-IN, US-KY, US-MI, US-NY, US-MO, US-OH"
+2027-02-15,Presidents Day,US,
+2027-03-26,Good Friday,US,"US-CT, US-DE, US-HI, US-IN, US-KY, US-LA, US-NC, US-ND, US-NJ, US-TN"
+2027-03-26,Good Friday,US,US-TX
+2027-05-08,Truman Day,US,US-MO
+2027-05-31,Memorial Day,US,
+2027-06-18,Juneteenth National Independence Day,US,
+2027-07-05,Independence Day,US,
+2027-09-06,Labour Day,US,
+2027-10-11,Columbus Day,US,"US-AL, US-AZ, US-CO, US-CT, US-GA, US-ID, US-IL, US-IN, US-IA, US-KS, US-KY, US-LA, US-ME, US-MD, US-MA, US-MS, US-MO, US-MT, US-NE, US-NH, US-NJ, US-NM, US-NY, US-NC, US-OH, US-OK, US-PA, US-RI, US-SC, US-TN, US-UT, US-VA, US-WV"
+2027-10-11,Columbus Day,US,
+2027-10-11,Indigenous Peoples' Day,US,"US-AK, US-AL, US-CA, US-HI, US-IA, US-LA, US-ME, US-MI, US-MN, US-NC, US-NE, US-NM, US-OK, US-OR, US-SD, US-TX, US-VA, US-VT, US-WI"
+2027-11-11,Veterans Day,US,
+2027-11-25,Thanksgiving Day,US,
+2027-12-24,Christmas Day,US,

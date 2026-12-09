@@ -1,0 +1,4 @@
+event_id,project_id,name,city,province_or_state,country,event_date
+1,1,Vancouver Networking Night,Vancouver,BC,CA,2027-04-15
+2,2,Toronto Intern Community Mixer,Toronto,ON,CA,2027-05-20
+3,3,Boston Young Professionals Roundtable,Boston,MA,US,2027-06-17
