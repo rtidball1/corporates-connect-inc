@@ -20,7 +20,7 @@ Downloaded 2026-12-08.
 
 ## How to use it
 
-Run `uv run marimo run app.py --host 0.0.0.0 --port 8080 --headless`.
+Run `uv run marimo run app.py --port 8080`.
 Choose an ambassador and project to see assigned tasks, completed work, and an event. Enter an event city, audience, and theme to generate promotion ideas. The OpenRouter key is optional for viewing tasks and required for AI ideas.
 
 ## The person who tried it
