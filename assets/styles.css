@@ -1,0 +1,181 @@
+/* Corporates Connect visual theme.
+   Serif display font for the greeting and card titles, a clean sans-serif
+   for everyday text, a gradient hero that shifts with the time of day,
+   white rounded "cards" on a soft neutral page background, and solid
+   pill-shaped buttons. */
+
+@import url("https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700&display=swap");
+
+:root {
+  --cc-accent: #5b4b8a;
+  --cc-accent-hover: #46396c;
+  --cc-page-bg: #f6f3ee;
+  --cc-card-bg: #ffffff;
+  --cc-card-shadow: 0 10px 30px rgba(31, 26, 55, 0.08);
+  --cc-text: #2b2630;
+  --cc-text-muted: #6b6572;
+  --cc-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --cc-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* marimo puts "light light-theme" on <body>; !important beats its own
+   background utility class so our neutral page color always shows. */
+body,
+body.light,
+body.light-theme {
+  background: var(--cc-page-bg) !important;
+  font-family: var(--cc-sans);
+  color: var(--cc-text);
+}
+
+/* ---- Hero header ---- */
+.cc-hero {
+  border-radius: 24px;
+  padding: 36px 40px 40px;
+  margin-bottom: 24px;
+  color: #ffffff;
+  font-family: var(--cc-sans);
+}
+
+.cc-hero--neutral {
+  background: linear-gradient(165deg, #cfd3da 0%, #e9e4db 100%);
+  color: var(--cc-text);
+}
+
+.cc-hero--morning {
+  background: linear-gradient(165deg, #5e6e82 0%, #8ea3b6 45%, #e7c9a1 100%);
+}
+
+.cc-hero--afternoon {
+  background: linear-gradient(165deg, #1f7fb3 0%, #3fa8d1 50%, #a4dced 100%);
+}
+
+.cc-hero--evening {
+  background: linear-gradient(165deg, #3f3158 0%, #a0566f 50%, #f0974f 100%);
+}
+
+.cc-hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 40px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.cc-hero-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+}
+
+.cc-hero-greeting {
+  font-family: var(--cc-serif);
+  font-weight: 600;
+  font-size: 40px;
+  line-height: 1.15;
+  margin: 0 0 8px;
+}
+
+.cc-hero-sub {
+  font-family: var(--cc-sans);
+  font-size: 15px;
+  opacity: 0.9;
+}
+
+/* ---- Cards ---- */
+.cc-card {
+  background: var(--cc-card-bg);
+  border-radius: 18px;
+  box-shadow: var(--cc-card-shadow);
+  padding: 24px 28px;
+  margin-bottom: 20px;
+}
+
+.cc-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 14px;
+  gap: 12px;
+}
+
+.cc-card-title {
+  font-family: var(--cc-serif);
+  font-size: 21px;
+  font-weight: 600;
+  margin: 0;
+  color: var(--cc-text);
+}
+
+.cc-card-chip {
+  font-family: var(--cc-sans);
+  font-size: 13px;
+  font-weight: 600;
+  background: #efeaf6;
+  color: var(--cc-accent);
+  padding: 4px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.cc-helper {
+  font-family: var(--cc-sans);
+  font-size: 13px;
+  color: var(--cc-text-muted);
+  margin-top: 6px;
+}
+
+.cc-message {
+  font-family: var(--cc-sans);
+  font-size: 13.5px;
+  color: var(--cc-accent);
+  margin-top: 10px;
+}
+
+/* ---- Friendly empty states ---- */
+.cc-empty {
+  font-family: var(--cc-sans);
+  text-align: center;
+  padding: 28px 16px;
+  border: 1.5px dashed #ddd6cf;
+  border-radius: 14px;
+  color: var(--cc-text-muted);
+  font-size: 14px;
+}
+
+.cc-empty-icon {
+  font-size: 22px;
+  display: block;
+  margin-bottom: 6px;
+}
+
+/* ---- Pill buttons: every mo.ui.button / mo.ui.run_button on the page
+   renders with this one data-testid, so one rule styles them all. */
+button[data-testid="marimo-plugin-button"] {
+  border-radius: 999px !important;
+  background: var(--cc-accent) !important;
+  color: #fff !important;
+  border: none !important;
+  font-family: var(--cc-sans) !important;
+  font-weight: 600 !important;
+  font-size: 14px !important;
+  height: auto !important;
+  padding: 10px 22px !important;
+  box-shadow: 0 6px 16px rgba(91, 75, 138, 0.3) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+button[data-testid="marimo-plugin-button"]:hover {
+  background: var(--cc-accent-hover) !important;
+  box-shadow: 0 8px 20px rgba(91, 75, 138, 0.4) !important;
+  transform: translateY(-1px);
+}
