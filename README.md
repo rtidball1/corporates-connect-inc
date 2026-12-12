@@ -38,9 +38,9 @@ The app includes a number check for the people table. SQL counts the rows, while
 
 ## Your SQL join and your AI step
 
-**The join**, in [app.py](./app.py#L215-L240): connects `tasks.project_id` to `projects.project_id`, `tasks.assigned_to` to `people.person_id`, and `project_members` to confirm the person belongs to the project. Before the join, `project_members` has 20 rows and `tasks` has 48 rows; the result is filtered to one person and one project.
+**The join**, in [app.py](./app.py#L296-L330): connects `tasks.project_id` to `projects.project_id`, `tasks.assigned_to` to `people.person_id`, and `project_members` to confirm the person belongs to the project. Before the join, `project_members` has 20 rows and `tasks` has 48 rows; the result is filtered to one person and one project.
 
-**The AI step**, in [app.py](./app.py#L455-L498): sends the city's name, target audience, and theme to OpenRouter and asks for three promotion ideas and three organizations to research. It uses the key from `OPENROUTER_API_KEY`, never from committed source.
+**The AI step**, in [app.py](./app.py#L645-L690): sends the city's name, target audience, and theme to OpenRouter and asks for three promotion ideas and three organizations to research. It uses the key from `OPENROUTER_API_KEY`, never from committed source.
 
 ## The verification question
 
