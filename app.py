@@ -233,6 +233,13 @@ def _(
         if _id == get_selected_project_id():
             _selected_name = _name
 
+    if _selected_name is None and len(_options) == 1:
+        # The plan says an ambassador assigned to only one project should
+        # be taken straight to it, instead of still having to pick it from
+        # a dropdown that only offers one choice.
+        ((_selected_name, _only_project_id),) = _options.items()
+        if _only_project_id != get_selected_project_id():
+            set_selected_project_id(_only_project_id)
     # If switching ambassador means the previously selected project_id
     # isn't one of THIS ambassador's projects, _selected_name stays None
     # above, so the dropdown correctly shows "--" — but on_change only
@@ -241,7 +248,7 @@ def _(
     # the remembered state matching what the dropdown visibly shows, so a
     # task added right after switching ambassadors (without re-picking a
     # project) can't silently attach to the wrong, previous project.
-    if _selected_name is None and get_selected_project_id() is not None:
+    elif _selected_name is None and get_selected_project_id() is not None:
         set_selected_project_id(None)
 
     project = mo.ui.dropdown(
