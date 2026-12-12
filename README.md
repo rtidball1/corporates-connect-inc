@@ -16,12 +16,17 @@ What the AI step does for the user: The AI step will help ambassadors promote an
 The `public_holidays` table is loaded by `db/get_holidays.py` from the Nager.Date public-holiday API:
 <https://date.nager.at/api/v3/PublicHolidays/2027/CA> and
 <https://date.nager.at/api/v3/PublicHolidays/2027/US>.
-Downloaded 2026-12-08.
+First downloaded 2026-12-08, and re-downloaded fresh every time `db/build.py` runs.
 
 ## How to use it
 
-Run `uv run marimo run app.py --port 8080`.
-Choose an ambassador and project to see assigned tasks, completed work, and an event. Enter an event city, audience, and theme to generate promotion ideas. The OpenRouter key is optional for viewing tasks and required for AI ideas.
+**Product:** <https://corporates-connect-inc.onrender.com/>
+
+If the link above does not load, run it from this repository instead with `uv run marimo run app.py --port 8080`.
+
+This is for a Corporates Connect ambassador or co-lead. Choose your name and a project to see your assigned tasks, completed work, and the event's date (flagged if it falls on a public holiday). Enter an event city, audience, and theme to generate promotion ideas. The OpenRouter key is optional for viewing tasks and required for AI ideas.
+
+Walkthrough video: *(added after recording, by 12/17)*
 
 ## The person who tried it
 
@@ -33,9 +38,9 @@ The app includes a number check for the people table. SQL counts the rows, while
 
 ## Your SQL join and your AI step
 
-The task join connects `tasks.project_id` to `projects.project_id`, `tasks.assigned_to` to `people.person_id`, and `project_members` to confirm the person belongs to the project. Before the join, `project_members` has 20 rows and `tasks` has 48 rows; the result is filtered to one person and one project.
+**The join**, in [app.py](./app.py#L215-L240): connects `tasks.project_id` to `projects.project_id`, `tasks.assigned_to` to `people.person_id`, and `project_members` to confirm the person belongs to the project. Before the join, `project_members` has 20 rows and `tasks` has 48 rows; the result is filtered to one person and one project.
 
-The AI step sends the city's name, target audience, and theme to OpenRouter and asks for three promotion ideas and three organizations to research. It uses the key from `OPENROUTER_API_KEY`, never from committed source.
+**The AI step**, in [app.py](./app.py#L455-L498): sends the city's name, target audience, and theme to OpenRouter and asks for three promotion ideas and three organizations to research. It uses the key from `OPENROUTER_API_KEY`, never from committed source.
 
 ## The verification question
 
@@ -43,4 +48,6 @@ The AI verification question will point to a final app cell and record whether o
 
 ## Going further
 
-The app compares event dates with real public-holiday rows. It also adds an Altair chart of open and completed tasks.
+The app is not read-only: ambassadors can write back to the database from the page itself. The "Add a task to this project" and "Create a new event/project" forms insert new rows into `tasks` and `projects` (and `project_members`), and the task list and chart update immediately because every insert bumps a shared `get_data_version()` counter that the display cells depend on.
+
+The real-data table also stays current on its own: `db/build.py` calls `db/get_holidays.py` every time it runs, so `public_holidays` is re-downloaded from the Nager.Date API on each rebuild instead of being a one-time snapshot, and the event cards flag an event date that lands on one of those holidays.

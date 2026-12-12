@@ -91,6 +91,80 @@ body.light-theme {
   opacity: 0.9;
 }
 
+/* ---- Sub-hero banners: a smaller version of the gradient hero above,
+   used as the title bar on the "Tasks to do"/"Tasks completed" cards so
+   they visually match the "Good Evening" greeting once an ambassador is
+   picked. Same four moods, same gradients, just shorter and inside a card. */
+.cc-subhero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 14px;
+  padding: 14px 20px;
+  margin-bottom: 16px;
+  color: #ffffff;
+  font-family: var(--cc-sans);
+}
+
+.cc-subhero--neutral {
+  background: linear-gradient(165deg, #cfd3da 0%, #e9e4db 100%);
+  color: var(--cc-text);
+}
+
+.cc-subhero--morning {
+  background: linear-gradient(165deg, #5e6e82 0%, #8ea3b6 45%, #e7c9a1 100%);
+}
+
+.cc-subhero--afternoon {
+  background: linear-gradient(165deg, #1f7fb3 0%, #3fa8d1 50%, #a4dced 100%);
+}
+
+.cc-subhero--evening {
+  background: linear-gradient(165deg, #3f3158 0%, #a0566f 50%, #f0974f 100%);
+}
+
+.cc-subhero-title {
+  font-family: var(--cc-serif);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.cc-subhero-chip {
+  font-family: var(--cc-sans);
+  font-size: 13px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.35);
+  padding: 4px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* ---- Bolded subtitles + bullet lists, used by "Generate promotion ideas"
+   and the label above "Add a task to this project" ---- */
+.cc-subtitle {
+  font-family: var(--cc-serif);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--cc-text);
+  margin-top: 14px;
+}
+
+.cc-bullet-list {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  font-family: var(--cc-sans);
+  font-size: 14px;
+  color: var(--cc-text);
+}
+
+.cc-bullet-list li {
+  margin-bottom: 4px;
+}
+
+.cc-bullet-list li::marker {
+  color: var(--cc-accent);
+}
+
 /* ---- Cards ---- */
 .cc-card {
   background: var(--cc-card-bg);
@@ -178,4 +252,52 @@ button[data-testid="marimo-plugin-button"]:hover {
   background: var(--cc-accent-hover) !important;
   box-shadow: 0 8px 20px rgba(91, 75, 138, 0.4) !important;
   transform: translateY(-1px);
+}
+
+/* ---- Pill-shaped link, matching the button style above but for the
+   mailto: <a> tag in "Share an idea or feedback" ---- */
+a.cc-link-button {
+  display: inline-block;
+  border-radius: 999px;
+  background: var(--cc-accent);
+  color: #fff;
+  font-family: var(--cc-sans);
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+  padding: 10px 22px;
+  box-shadow: 0 6px 16px rgba(91, 75, 138, 0.3);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+a.cc-link-button:hover {
+  background: var(--cc-accent-hover);
+  box-shadow: 0 8px 20px rgba(91, 75, 138, 0.4);
+  transform: translateY(-1px);
+}
+
+/* ---- Footer: Corporates Connect logo + a link to the Instagram page ---- */
+.cc-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 28px 0 12px;
+}
+
+.cc-footer-logo {
+  max-width: 160px;
+  height: auto;
+  border-radius: 12px;
+}
+
+.cc-footer-instagram img {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  transition: transform 0.12s ease;
+}
+
+.cc-footer-instagram:hover img {
+  transform: scale(1.08);
 }

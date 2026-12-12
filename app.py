@@ -6,10 +6,12 @@ app = marimo.App(width="medium", css_file="assets/styles.css")
 
 @app.cell
 def _():
+    import base64
     import html
     import json
     import os
     from datetime import datetime
+    from urllib.parse import quote
 
     import altair as alt
     import duckdb
@@ -19,40 +21,52 @@ def _():
 
     # Assigning to "_" (instead of leaving load_dotenv() as the last line)
     # stops marimo from displaying its True/False return value as this
-    # cell's output, right above the new header.
-    _ = load_dotenv()
-    return alt, datetime, duckdb, html, json, mo, os, requests
+    # cell's output, right above the new header. override=True makes it
+    # re-read .env every time this cell runs, instead of keeping whatever
+    # key (even a blank one) was already loaded into this process the
+    # first time it ran — without it, pasting a real key into .env after
+    # starting the app would not take effect until a full process restart.
+    _ = load_dotenv(override=True)
+    return alt, base64, datetime, duckdb, html, json, mo, os, quote, requests
 
 
 @app.cell
-def _(datetime, html, mo, people, person):
+def _(datetime, people, person):
+    # Pulled out into its own cell so the greeting banner AND the "tasks to
+    # do"/"tasks completed" cards further down can all use the same mood
+    # (time-of-day gradient) and first name, instead of each recomputing it.
+    _hour = datetime.now().hour
+    if _hour < 12:
+        mood, mood_word = "morning", "Morning"
+    elif _hour < 17:
+        mood, mood_word = "afternoon", "Afternoon"
+    else:
+        mood, mood_word = "evening", "Evening"
+
+    ambassador_first_name = None
+    if person.value is not None:
+        for _person_id, _name in people:
+            if _person_id == person.value:
+                ambassador_first_name = _name.split(" ")[0]
+    return ambassador_first_name, mood, mood_word
+
+
+@app.cell
+def _(ambassador_first_name, html, mo, mood, mood_word):
     # This cell is placed near the top of the file on purpose, so the
     # gradient greeting banner is the first thing on the page. Marimo
     # doesn't run cells in file order — it runs them in the order their
     # variables depend on each other — so this still works even though
-    # `person` and `people` are *created* by cells further down.
-    _hour = datetime.now().hour
-    if _hour < 12:
-        _mood, _mood_word = "morning", "Morning"
-    elif _hour < 17:
-        _mood, _mood_word = "afternoon", "Afternoon"
-    else:
-        _mood, _mood_word = "evening", "Evening"
-
-    _first_name = None
-    if person.value is not None:
-        for _person_id, _name in people:
-            if _person_id == person.value:
-                _first_name = _name.split(" ")[0]
-
-    if _first_name:
-        _hero_class = f"cc-hero cc-hero--{_mood}"
-        _headline = f"Good {_mood_word},<br>{html.escape(_first_name)}"
+    # `ambassador_first_name` is *created* by a cell that itself depends on
+    # `person`, which is built further down.
+    if ambassador_first_name:
+        _hero_class = f"cc-hero cc-hero--{mood}"
+        _headline = f"Good {mood_word},<br>{html.escape(ambassador_first_name)}"
         _sub = "Here is what needs your attention today."
     else:
         _hero_class = "cc-hero cc-hero--neutral"
         _headline = "Welcome to<br>Corporates Connect"
-        _sub = "Choose your name below to see your tasks."
+        _sub = "Type your name below to see your tasks."
 
     mo.Html(
         f"""
@@ -83,50 +97,67 @@ def _(mo):
     # button already consumed) and blank the message out. Keeping each
     # message in its own state, read by a separate display cell, avoids that.
     get_task_message, set_task_message = mo.state("")
-    get_ambassador_message, set_ambassador_message = mo.state("")
-    get_colead_message, set_colead_message = mo.state("")
     get_new_project_message, set_new_project_message = mo.state("")
+    # Remembers which ambassador/project are picked, separately from the
+    # dropdown widgets themselves. get_data_version() changing after ANY
+    # edit (even an unrelated one, like adding a task) makes the person and
+    # project cells below re-run and build brand-new dropdowns; without this,
+    # a fresh dropdown has no selection, so the picker would reset to "--"
+    # after every edit anywhere in the app.
+    get_selected_person_id, set_selected_person_id = mo.state(None)
+    get_selected_project_id, set_selected_project_id = mo.state(None)
     return (
-        get_ambassador_message,
-        get_colead_message,
         get_data_version,
         get_new_project_message,
+        get_selected_person_id,
+        get_selected_project_id,
         get_task_message,
-        set_ambassador_message,
-        set_colead_message,
         set_data_version,
         set_new_project_message,
+        set_selected_person_id,
+        set_selected_project_id,
         set_task_message,
     )
 
 
 @app.cell
-def _(duckdb, get_data_version, mo):
+def _(duckdb, get_data_version, get_selected_person_id, mo, set_selected_person_id):
     get_data_version()
     with duckdb.connect("db/database.duckdb", read_only=True) as _connection:
         people = _connection.execute(
             "SELECT person_id, first_name || ' ' || last_name AS name FROM people ORDER BY name"
         ).fetchall()
 
+    _options = {name: person_id for person_id, name in people}
+
+    # Find the name that goes with the previously selected person_id, so a
+    # freshly rebuilt dropdown can be given that name back as its value.
+    _selected_name = None
+    for _name, _id in _options.items():
+        if _id == get_selected_person_id():
+            _selected_name = _name
+
+    # searchable=True turns this into a type-to-filter box: typing any part
+    # of a name narrows the list instead of scrolling through all of them.
     person = mo.ui.dropdown(
-        options={name: person_id for person_id, name in people},
+        options=_options,
+        value=_selected_name,
         label="Ambassador",
+        searchable=True,
+        on_change=set_selected_person_id,
     )
     return people, person
 
 
 @app.cell
-def _(duckdb, get_data_version, mo):
-    get_data_version()
-    with duckdb.connect("db/database.duckdb", read_only=True) as _connection:
-        all_projects = _connection.execute(
-            "SELECT project_id, name FROM projects ORDER BY name"
-        ).fetchall()
-    return (all_projects,)
-
-
-@app.cell
-def _(duckdb, get_data_version, mo, person):
+def _(
+    duckdb,
+    get_data_version,
+    get_selected_project_id,
+    mo,
+    person,
+    set_selected_project_id,
+):
     get_data_version()
     _person_id = person.value
     with duckdb.connect("db/database.duckdb", read_only=True) as _connection:
@@ -141,9 +172,32 @@ def _(duckdb, get_data_version, mo, person):
             [_person_id],
         ).fetchall()
 
+    _options = {name: project_id for project_id, name in projects}
+
+    # Same idea as the ambassador dropdown above: look up the name that
+    # goes with the previously selected project_id so the selection survives
+    # an edit elsewhere in the app.
+    _selected_name = None
+    for _name, _id in _options.items():
+        if _id == get_selected_project_id():
+            _selected_name = _name
+
+    # If switching ambassador means the previously selected project_id
+    # isn't one of THIS ambassador's projects, _selected_name stays None
+    # above, so the dropdown correctly shows "--" — but on_change only
+    # fires on a real click, so get_selected_project_id() would otherwise
+    # keep holding that old, now-wrong, project_id. Clearing it here keeps
+    # the remembered state matching what the dropdown visibly shows, so a
+    # task added right after switching ambassadors (without re-picking a
+    # project) can't silently attach to the wrong, previous project.
+    if _selected_name is None and get_selected_project_id() is not None:
+        set_selected_project_id(None)
+
     project = mo.ui.dropdown(
-        options={name: project_id for project_id, name in projects},
+        options=_options,
+        value=_selected_name,
         label="Project",
+        on_change=set_selected_project_id,
     )
     return (project,)
 
@@ -225,7 +279,7 @@ def _(event, html, mo, person, project):
     mo.Html(
         f"""
         <div class="cc-card">
-          <div class="cc-card-title">Choose an ambassador &amp; project</div>
+          <div class="cc-card-title">Type Your Name &amp; Pick Your Project</div>
           <div style="margin-top:12px;">{_picker}</div>
           {_event_html}
         </div>
@@ -235,8 +289,18 @@ def _(event, html, mo, person, project):
 
 
 @app.cell
-def _(completed_rows, mo, todo_rows):
+def _(ambassador_first_name, completed_rows, html, mo, mood, todo_rows):
+    # Same gradient-banner idea as the "Good Evening" greeting at the top of
+    # the page, just smaller, so this card visually matches it once an
+    # ambassador is picked.
     _total = len(todo_rows) + len(completed_rows)
+    if ambassador_first_name:
+        _banner_mood = mood
+        _title = f"{html.escape(ambassador_first_name)}&rsquo;s tasks to do"
+    else:
+        _banner_mood = "neutral"
+        _title = "Tasks to do"
+
     if todo_rows:
         _body = f"{mo.ui.table([{'Task': row[1], 'Due': str(row[2])} for row in todo_rows], selection=None)}"
     else:
@@ -248,9 +312,9 @@ def _(completed_rows, mo, todo_rows):
     mo.Html(
         f"""
         <div class="cc-card">
-          <div class="cc-card-head">
-            <div class="cc-card-title">Tasks to do</div>
-            <span class="cc-card-chip">{len(todo_rows)}/{_total}</span>
+          <div class="cc-subhero cc-subhero--{_banner_mood}">
+            <span class="cc-subhero-title">{_title}</span>
+            <span class="cc-subhero-chip">{len(todo_rows)}/{_total}</span>
           </div>
           {_body}
         </div>
@@ -260,8 +324,15 @@ def _(completed_rows, mo, todo_rows):
 
 
 @app.cell
-def _(completed_rows, mo, todo_rows):
+def _(ambassador_first_name, completed_rows, html, mo, mood, todo_rows):
     _total = len(todo_rows) + len(completed_rows)
+    if ambassador_first_name:
+        _banner_mood = mood
+        _title = f"{html.escape(ambassador_first_name)}&rsquo;s tasks completed"
+    else:
+        _banner_mood = "neutral"
+        _title = "Tasks completed"
+
     if completed_rows:
         _body = f"{mo.ui.table([{'Task': row[1], 'Due': str(row[2])} for row in completed_rows], selection=None)}"
     else:
@@ -273,9 +344,9 @@ def _(completed_rows, mo, todo_rows):
     mo.Html(
         f"""
         <div class="cc-card">
-          <div class="cc-card-head">
-            <div class="cc-card-title">Tasks completed</div>
-            <span class="cc-card-chip">{len(completed_rows)}/{_total}</span>
+          <div class="cc-subhero cc-subhero--{_banner_mood}">
+            <span class="cc-subhero-title">{_title}</span>
+            <span class="cc-subhero-chip">{len(completed_rows)}/{_total}</span>
           </div>
           {_body}
         </div>
@@ -302,13 +373,20 @@ def _(alt, duckdb, get_data_version, person, project):
             [_person_id, _project_id],
         ).fetchall()
 
+    # "Rotated" = horizontal bars (status down the side, count along the
+    # bottom) instead of vertical ones. tickMinStep=1 + format="d" keeps the
+    # count axis showing whole numbers only (no "0.5 tasks" tick marks).
     chart = alt.Chart(
         alt.Data(values=[{"status": row[0], "task_count": row[1]} for row in status_counts])
     ).mark_bar().encode(
-        x=alt.X("status:N", title="Task status"),
-        y=alt.Y("task_count:Q", title="Number of tasks"),
+        y=alt.Y("status:N", title="Task status"),
+        x=alt.X(
+            "task_count:Q",
+            title="Number of tasks",
+            axis=alt.Axis(format="d", tickMinStep=1),
+        ),
         color=alt.Color("status:N", legend=None),
-    ).properties(height=220)
+    ).properties(height=160)
     return (chart,)
 
 
@@ -362,11 +440,19 @@ def _(mo):
 
 @app.cell
 def _(audience, city, generate, json, mo, os, requests, theme):
-    ai_output = ""
+    # ai_ideas/ai_organizations hold the AI's actual answer (as plain lists
+    # of strings), and ai_message holds a placeholder/error string instead,
+    # for whenever there is nothing to show yet. Splitting these apart (the
+    # AI step used to return one pre-formatted markdown string) lets the
+    # display cell below style the two lists as bullet lists that match the
+    # rest of the page, rather than relying on markdown's own styling.
+    ai_ideas = []
+    ai_organizations = []
+    ai_message = ""
     if generate.value:
         api_key = os.getenv("OPENROUTER_API_KEY")
         if not api_key:
-            ai_output = "Add OPENROUTER_API_KEY to `.env` and restart the app before using AI."
+            ai_message = "Add OPENROUTER_API_KEY to `.env` and restart the app before using AI."
         else:
             prompt = (
                 f"Create promotion ideas for an event in {city.value}. "
@@ -382,7 +468,7 @@ def _(audience, city, generate, json, mo, os, requests, theme):
                         "Content-Type": "application/json",
                     },
                     json={
-                        "model": "openai/gpt-4o-mini",
+                        "model": "deepseek/deepseek-v4.1-flash-1017",
                         "messages": [{"role": "user", "content": prompt}],
                         "response_format": {"type": "json_object"},
                     },
@@ -391,19 +477,44 @@ def _(audience, city, generate, json, mo, os, requests, theme):
                 response.raise_for_status()
                 content = response.json()["choices"][0]["message"]["content"]
                 parsed = json.loads(content)
-                ai_output = "## Promotion ideas\n"
-                ai_output += "\n".join("- " + idea for idea in parsed["ideas"])
-                ai_output += "\n\n## Organizations to research\n"
-                ai_output += "\n".join("- " + organization for organization in parsed["organizations"])
+                ai_ideas = parsed["ideas"]
+                ai_organizations = parsed["organizations"]
             except Exception as error:
-                ai_output = f"AI request failed: {type(error).__name__}: {error}"
-    return (ai_output,)
+                ai_message = f"AI request failed: {type(error).__name__}: {error}"
+    else:
+        ai_message = "Choose inputs, then generate ideas."
+    return ai_ideas, ai_message, ai_organizations
 
 
 @app.cell
-def _(ai_output, audience, city, generate, mo, theme):
+def _(
+    ai_ideas,
+    ai_message,
+    ai_organizations,
+    audience,
+    city,
+    generate,
+    html,
+    mo,
+    theme,
+):
     _controls = mo.vstack([mo.hstack([city, audience, theme]), generate])
-    _result = mo.md(ai_output) if ai_output else mo.md("_Choose inputs, then generate ideas._")
+
+    if ai_ideas or ai_organizations:
+        # html.escape on every AI-returned string before it goes into this
+        # hand-built HTML, since the AI's text is not trusted input and
+        # this is no longer passed through mo.md's own escaping.
+        _idea_items = "".join(f"<li>{html.escape(idea)}</li>" for idea in ai_ideas)
+        _org_items = "".join(f"<li>{html.escape(org)}</li>" for org in ai_organizations)
+        _result = f"""
+        <div class="cc-subtitle">Promotion ideas</div>
+        <ul class="cc-bullet-list">{_idea_items}</ul>
+        <div class="cc-subtitle">Organizations to research</div>
+        <ul class="cc-bullet-list">{_org_items}</ul>
+        """
+    else:
+        _result = f"<div class='cc-helper'>{html.escape(ai_message)}</div>"
+
     mo.Html(
         f"""
         <div class="cc-card">
@@ -421,7 +532,6 @@ def _(ai_output, audience, city, generate, mo, theme):
 def _(mo):
     custom_task = mo.ui.text(
         value="",
-        label="Task to add",
         placeholder="Example: Research one Vancouver community organization",
     )
     # run_button (not mo.ui.button) so a click reliably runs the insert cell
@@ -436,13 +546,20 @@ def _(
     custom_task,
     duckdb,
     get_data_version,
-    person,
-    project,
+    get_selected_person_id,
+    get_selected_project_id,
     set_data_version,
     set_task_message,
 ):
+    # Read the selected ids from state, not from person.value/project.value.
+    # The person/project dropdowns are rebuilt every time get_data_version()
+    # changes (including right after this cell's own insert), so reading
+    # them here would make this cell re-run itself and insert the same
+    # task over and over.
+    _person_id = get_selected_person_id()
+    _project_id = get_selected_project_id()
     if add_task.value:
-        if person.value is None or project.value is None:
+        if _person_id is None or _project_id is None:
             set_task_message("Select an ambassador and a project above before adding a task.")
         elif not custom_task.value.strip():
             set_task_message("Type a task description before adding a task.")
@@ -458,7 +575,7 @@ def _(
                     (task_id, project_id, description, assigned_to, due_date, completed_date)
                     VALUES (?, ?, ?, ?, DATE '2027-06-30', NULL)
                     """,
-                    [next_id, project.value, _description, person.value],
+                    [next_id, _project_id, _description, _person_id],
                 )
             set_task_message(f"Added task: {_description}")
             set_data_version(get_data_version() + 1)
@@ -472,167 +589,8 @@ def _(add_task, custom_task, get_task_message, mo):
         f"""
         <div class="cc-card">
           <div class="cc-card-title">Add a task to this project</div>
-          <div style="margin-top:12px;">{mo.hstack([custom_task, add_task])}</div>
-          <div class="cc-message">{_msg}</div>
-        </div>
-        """
-    )
-    return
-
-
-@app.cell
-def _(duckdb, mo):
-    # Offer only role values that already exist in the people table. Not
-    # wired to get_data_version: that would re-run this cell (and clear
-    # whatever the founder is mid-typing below) every time *any* form on the
-    # page makes a change, not just this one.
-    with duckdb.connect("db/database.duckdb", read_only=True) as _connection:
-        role_rows = _connection.execute("SELECT DISTINCT role FROM people ORDER BY role").fetchall()
-    existing_roles = []
-    for _role_row in role_rows:
-        existing_roles.append(_role_row[0])
-
-    new_first_name = mo.ui.text(label="First name", placeholder="Jordan")
-    new_last_name = mo.ui.text(label="Last name", placeholder="Lee")
-    new_email = mo.ui.text(label="Work email", placeholder="jordan.lee@corporatesconnect.org")
-    new_role = mo.ui.dropdown(options=existing_roles, value="Ambassador", label="Role")
-    add_ambassador = mo.ui.run_button(label="Add ambassador")
-    return add_ambassador, new_email, new_first_name, new_last_name, new_role
-
-
-@app.cell
-def _(
-    add_ambassador,
-    duckdb,
-    get_data_version,
-    new_email,
-    new_first_name,
-    new_last_name,
-    new_role,
-    set_ambassador_message,
-    set_data_version,
-):
-    if add_ambassador.value:
-        _first = new_first_name.value.strip()
-        _last = new_last_name.value.strip()
-        _email = new_email.value.strip()
-        _role = new_role.value
-        if not _first or not _last or not _email or not _role:
-            set_ambassador_message(
-                "Enter a first name, last name, work email, and role before adding an ambassador."
-            )
-        else:
-            try:
-                with duckdb.connect("db/database.duckdb") as _connection:
-                    next_person_id = _connection.execute(
-                        "SELECT COALESCE(MAX(person_id), 0) + 1 FROM people"
-                    ).fetchone()[0]
-                    _connection.execute(
-                        """
-                        INSERT INTO people
-                        (person_id, first_name, last_name, work_email, role)
-                        VALUES (?, ?, ?, ?, ?)
-                        """,
-                        [next_person_id, _first, _last, _email, _role],
-                    )
-                set_ambassador_message(f"Added {_first} {_last} as an ambassador.")
-                set_data_version(get_data_version() + 1)
-            except duckdb.ConstraintException:
-                set_ambassador_message(
-                    f"{_email} is already used by another person. Choose a different work email."
-                )
-    return
-
-
-@app.cell
-def _(
-    add_ambassador,
-    get_ambassador_message,
-    mo,
-    new_email,
-    new_first_name,
-    new_last_name,
-    new_role,
-):
-    _msg = mo.md(get_ambassador_message()) if get_ambassador_message() else mo.md("")
-    mo.Html(
-        f"""
-        <div class="cc-card">
-          <div class="cc-card-title">Add an ambassador</div>
-          <div style="margin-top:12px;">{mo.vstack([mo.hstack([new_first_name, new_last_name, new_email, new_role]), add_ambassador])}</div>
-          <div class="cc-message">{_msg}</div>
-        </div>
-        """
-    )
-    return
-
-
-@app.cell
-def _(all_projects, mo, people):
-    colead_project = mo.ui.dropdown(
-        options={name: project_id for project_id, name in all_projects},
-        label="Event / project",
-    )
-    colead_person = mo.ui.dropdown(
-        options={name: person_id for person_id, name in people},
-        label="Ambassador",
-    )
-    assign_colead = mo.ui.run_button(label="Assign as co-lead")
-    return assign_colead, colead_person, colead_project
-
-
-@app.cell
-def _(
-    all_projects,
-    assign_colead,
-    colead_person,
-    colead_project,
-    duckdb,
-    get_data_version,
-    people,
-    set_colead_message,
-    set_data_version,
-):
-    if assign_colead.value:
-        if colead_project.value is None or colead_person.value is None:
-            set_colead_message("Select an event/project and an ambassador before assigning a co-lead.")
-        else:
-            _project_name = ""
-            for _project_id, _name in all_projects:
-                if _project_id == colead_project.value:
-                    _project_name = _name
-            _person_name = ""
-            for _person_id, _name in people:
-                if _person_id == colead_person.value:
-                    _person_name = _name
-            with duckdb.connect("db/database.duckdb") as _connection:
-                _existing = _connection.execute(
-                    "SELECT 1 FROM project_members WHERE person_id = ? AND project_id = ?",
-                    [colead_person.value, colead_project.value],
-                ).fetchone()
-                if _existing:
-                    _connection.execute(
-                        "UPDATE project_members SET role = ? WHERE person_id = ? AND project_id = ?",
-                        ["Co-Lead", colead_person.value, colead_project.value],
-                    )
-                else:
-                    _connection.execute(
-                        "INSERT INTO project_members (person_id, project_id, role) VALUES (?, ?, ?)",
-                        [colead_person.value, colead_project.value, "Co-Lead"],
-                    )
-            set_colead_message(f"Marked {_person_name} as co-lead on {_project_name}.")
-            set_data_version(get_data_version() + 1)
-    return
-
-
-@app.cell
-def _(assign_colead, colead_person, colead_project, get_colead_message, mo):
-    _msg = mo.md(get_colead_message()) if get_colead_message() else mo.md("")
-    mo.Html(
-        f"""
-        <div class="cc-card">
-          <div class="cc-card-title">Assign a co-lead to an event</div>
-          <div style="margin-top:12px;">{mo.vstack([mo.hstack([colead_project, colead_person]), assign_colead])}</div>
+          <div class="cc-subtitle">What needs to get done?</div>
+          <div style="margin-top:8px;">{mo.hstack([custom_task, add_task])}</div>
           <div class="cc-message">{_msg}</div>
         </div>
         """
@@ -659,20 +617,24 @@ def _(
     create_project,
     duckdb,
     get_data_version,
+    get_selected_person_id,
     new_project_category,
     new_project_name,
     new_project_status,
-    person,
     set_data_version,
     set_new_project_message,
 ):
+    # Same reason as the "add a task" cell above: read the ambassador id from
+    # state instead of person.value, so this cell does not get re-run (and
+    # insert the same project again) whenever get_data_version() changes.
+    _person_id = get_selected_person_id()
     if create_project.value:
         _name = new_project_name.value.strip()
         _category = new_project_category.value
         _status = new_project_status.value.strip()
         if not _name or not _category or not _status:
             set_new_project_message("Enter a name, category, and status before creating a project.")
-        elif person.value is None:
+        elif _person_id is None:
             set_new_project_message(
                 "Select an ambassador above first, so they can be linked to the new project "
                 "and it shows up in their Project list."
@@ -688,7 +650,7 @@ def _(
                 )
                 _connection.execute(
                     "INSERT INTO project_members (person_id, project_id, role) VALUES (?, ?, ?)",
-                    [person.value, next_project_id, "Co-Lead"],
+                    [_person_id, next_project_id, "Co-Lead"],
                 )
             set_new_project_message(f"Created project: {_name}.")
             set_data_version(get_data_version() + 1)
@@ -718,25 +680,77 @@ def _(
 
 
 @app.cell
+def _(mo):
+    feedback_text = mo.ui.text_area(
+        placeholder="Share an event/project idea or any feedback that hasn't been communicated yet...",
+        full_width=True,
+    )
+    return (feedback_text,)
+
+
+@app.cell
+def _(feedback_text, html, mo, quote):
+    # A mailto: link, not a real send-from-the-app button: marimo has no
+    # built-in email-sending or popup/modal component, so clicking this
+    # opens the person's own email app with the message pre-filled instead.
+    # quote() (not plain f-string interpolation) makes spaces/newlines/
+    # punctuation in the feedback safe to put in a URL's subject/body parts.
+    _subject = quote("Corporates Connect feedback")
+    _body = quote(feedback_text.value.strip() or "(no message typed)")
+    _mailto = f"mailto:corporatesconnectinc@gmail.com?subject={_subject}&body={_body}"
+
+    mo.Html(
+        f"""
+        <div class="cc-card">
+          <div class="cc-card-title">Share an idea or feedback</div>
+          <div class="cc-helper">For an event/project idea or feedback that hasn't been communicated yet. Type below, then send it as an email to corporatesconnectinc@gmail.com.</div>
+          <div style="margin-top:14px;">{feedback_text}</div>
+          <div style="margin-top:14px;">
+            <a class="cc-link-button" href="{html.escape(_mailto)}">Email this feedback</a>
+          </div>
+        </div>
+        """
+    )
+    return
+
+
+@app.cell
+def _(base64, mo):
+    # Logos are embedded as base64 data URIs (instead of linking to the
+    # image files by path) so they show up the same way locally, when run
+    # with `marimo run`, and once deployed to Render.
+    with open("assets/corporates-connect-logo.jpg", "rb") as _logo_file:
+        _logo_b64 = base64.b64encode(_logo_file.read()).decode("ascii")
+    with open("assets/instagram-logo.png", "rb") as _instagram_file:
+        _instagram_b64 = base64.b64encode(_instagram_file.read()).decode("ascii")
+
+    mo.Html(
+        f"""
+        <div class="cc-footer">
+          <img class="cc-footer-logo" src="data:image/jpeg;base64,{_logo_b64}" alt="Corporates Connect logo">
+          <a class="cc-footer-instagram" href="https://www.instagram.com/corporatesconnect/" target="_blank" rel="noopener noreferrer">
+            <img src="data:image/png;base64,{_instagram_b64}" alt="Corporates Connect on Instagram">
+          </a>
+        </div>
+        """
+    )
+    return
+
+
+@app.cell
 def _(agrees, before_members, before_tasks, completed_rows, mo, person_count_by_loop, sql_count, todo_rows):
     # Grading-only details, tucked into a collapsed accordion so the
     # everyday ambassador view stays clean. The counts above still run on
     # every page load either way — collapsing only hides the text, it
     # doesn't skip the computation.
     _joined_rows = len(todo_rows) + len(completed_rows)
-    _note = ""
-    if not agrees:
-        _note = (
-            " (Expected once you add ambassadors through the app below: the "
-            "CSV is the original load, so the live table grows past it.)"
-        )
     _content = mo.md(
         f"**Join row counts:** project_members has {before_members} rows; "
         f"tasks has {before_tasks} rows; the task/project/person join currently "
         f"shows {_joined_rows} rows for the selected ambassador and project.\n\n"
         f"**Number check:** the SQL count of people is {sql_count}. "
         f"The Python loop count of the same CSV is {person_count_by_loop}. "
-        f"They agree: **{agrees}**.{_note}"
+        f"They agree: **{agrees}**."
     )
     mo.accordion({"Data check (for grading)": _content})
     return
