@@ -99,6 +99,9 @@ def _(mo):
     # message in its own state, read by a separate display cell, avoids that.
     get_task_message, set_task_message = mo.state("")
     get_new_project_message, set_new_project_message = mo.state("")
+    # Separate message for the "Mark as complete" button, for the same
+    # reason get_task_message is kept separate from get_data_version.
+    get_complete_message, set_complete_message = mo.state("")
     # Remembers which ambassador/project are picked, separately from the
     # widgets themselves. get_data_version() changing after ANY edit (even
     # an unrelated one, like adding a task) makes the project dropdown
@@ -113,12 +116,14 @@ def _(mo):
     # name, resetting the whole picker.
     get_person_search_text, set_person_search_text = mo.state("")
     return (
+        get_complete_message,
         get_data_version,
         get_new_project_message,
         get_person_search_text,
         get_selected_person_id,
         get_selected_project_id,
         get_task_message,
+        set_complete_message,
         set_data_version,
         set_new_project_message,
         set_person_search_text,
@@ -166,6 +171,14 @@ def _(get_selected_person_id, mo, people, person_search, set_selected_person_id)
             (person_id, name) for person_id, name in people if _typed.lower() in name.lower()
         ]
 
+    # Every person_id this typed text could mean, whether it was resolved
+    # automatically (an exact match) or needs a manual pick from the
+    # suggestions list below (a close match). Used just below to tell a
+    # real change in what's typed apart from this cell simply re-running.
+    _candidate_ids = {person_id for person_id, _name in _exact_matches} | {
+        person_id for person_id, _name in _close_matches
+    }
+
     person_suggestions = None
     person_message = ""
     _resolved_id = None
@@ -175,28 +188,48 @@ def _(get_selected_person_id, mo, people, person_search, set_selected_person_id)
         _resolved_id = _exact_matches[0][0]
     elif len(_exact_matches) > 1:
         # Two ambassadors can share a full name; let them pick which one.
+        # value= looks up the name for whichever one was already picked, so
+        # that pick survives this cell re-running (see the comment below).
+        _current_name = next(
+            (name for person_id, name in _exact_matches if person_id == get_selected_person_id()),
+            None,
+        )
         person_suggestions = mo.ui.dropdown(
             options={name: person_id for person_id, name in _exact_matches},
+            value=_current_name,
             label="More than one ambassador has that name — pick yours",
             on_change=set_selected_person_id,
         )
     elif _close_matches:
+        _current_name = next(
+            (
+                name
+                for person_id, name in _close_matches[:5]
+                if person_id == get_selected_person_id()
+            ),
+            None,
+        )
         person_suggestions = mo.ui.dropdown(
             options={name: person_id for person_id, name in _close_matches[:5]},
+            value=_current_name,
             label="Did you mean one of these?",
             on_change=set_selected_person_id,
         )
     else:
         person_message = "No ambassador found with that name."
 
-    # Only write to state when the resolved id actually changes. This cell
-    # re-runs any time the data version bumps (e.g. after adding a task),
-    # and calling the setter unconditionally on every re-run was creating a
-    # feedback loop: it re-triggered every cell depending on the person id,
-    # including the task-insert cell, which bumped the data version again,
-    # which re-ran this cell again — inserting the same task over and over.
-    if _resolved_id != get_selected_person_id():
-        set_selected_person_id(_resolved_id)
+    # This cell re-runs any time the data version bumps (e.g. right after
+    # adding a task), not just when the typed text changes. When the typed
+    # name isn't an exact match, _resolved_id is always None here — so
+    # unconditionally trusting it on every re-run was wiping out a name
+    # someone had already picked from the suggestions dropdown above the
+    # moment they added a task or created a project, since that bump
+    # re-ran this cell and overwrote their pick with None. Now it only
+    # touches the selection when what's typed no longer matches who's
+    # currently selected (a real change), not on every unrelated re-run.
+    if get_selected_person_id() not in _candidate_ids:
+        if _resolved_id != get_selected_person_id():
+            set_selected_person_id(_resolved_id)
     return person_message, person_suggestions
 
 
@@ -403,7 +436,15 @@ def _(ambassador_first_name, completed_rows, html, mo, mood, todo_rows):
 
 
 @app.cell
-def _(html, mo, todo_rows, todo_table):
+def _(mo):
+    # run_button (not mo.ui.button), same reason as "Add task to project":
+    # a click reliably runs the update cell below exactly once.
+    mark_complete = mo.ui.run_button(label="Mark as complete")
+    return (mark_complete,)
+
+
+@app.cell
+def _(get_complete_message, html, mark_complete, mo, todo_rows, todo_table):
     # todo_table.value holds the clicked row (the "Task"/"Due" dict shown
     # in the table) once selection="single" lets you pick one; match it
     # back to the full row fetched earlier so we can show its project and
@@ -426,17 +467,63 @@ def _(html, mo, todo_rows, todo_table):
             f"<br>Due date: {html.escape(str(_due_date))}"
             "<br>Status: To do"
         )
+        # Only shown while the clicked task is still "To do". Once it's
+        # marked complete, todo_rows no longer contains it, _task becomes
+        # None again, and the button disappears on its own.
+        _action_html = f"<div style='margin-top:10px;'>{mark_complete}</div>"
     else:
         _details_html = "Click a task above to see its full details."
+        _action_html = ""
+
+    _message_html = ""
+    if get_complete_message():
+        _message_html = (
+            f"<div class='cc-helper' style='margin-top:10px;'>{html.escape(get_complete_message())}</div>"
+        )
 
     mo.Html(
         f"""
         <div class="cc-card">
           <div class="cc-card-title">Task details</div>
           <div class="cc-helper" style="margin-top:10px;">{_details_html}</div>
+          {_action_html}
+          {_message_html}
         </div>
         """
     )
+    return
+
+
+@app.cell
+def _(
+    duckdb,
+    get_data_version,
+    mark_complete,
+    set_complete_message,
+    set_data_version,
+    todo_rows,
+    todo_table,
+):
+    # Re-finds the task_id the same way the details cell above finds the
+    # full row, instead of reading it from that cell, because marimo cells
+    # can only share variables they explicitly return.
+    if mark_complete.value:
+        _selected = todo_table.value
+        _task_id = None
+        if _selected:
+            _picked = _selected[0]
+            for _row in todo_rows:
+                if _row[1] == _picked["Task"] and str(_row[2]) == _picked["Due"]:
+                    _task_id = _row[0]
+                    break
+        if _task_id is not None:
+            with duckdb.connect("db/database.duckdb") as _connection:
+                _connection.execute(
+                    "UPDATE tasks SET completed_date = CURRENT_DATE WHERE task_id = ?",
+                    [_task_id],
+                )
+            set_complete_message("Moved to Tasks completed below.")
+            set_data_version(get_data_version() + 1)
     return
 
 
