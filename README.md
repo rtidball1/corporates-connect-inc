@@ -30,7 +30,7 @@ Walkthrough video: *(added after recording, by 12/17)*
 
 ## The person who tried it
 
-Testing with a person outside this course has not happened yet. It will be recorded here after a walkthrough with a past ambassador.
+Jessica, a past ambassador and event attendee, tried the app as if she were an ambassador working on another event. She picked her name and project, and looked through her tasks to do. She asked: "How do you get the tasks to show up in the completed section?" She wanted an option to check off a task herself, not just see it appear in "to do" or "completed" with no way to move it. In response, I added a "Mark as complete" button to the task details card: click a to-do task to select it, then click the button, and the task's `completed_date` is set in the database, moving it from "Tasks to do" to "Tasks completed" right away.
 
 ## How I know these numbers are right
 
