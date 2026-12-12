@@ -107,14 +107,21 @@ def _(mo):
     # every edit anywhere in the app.
     get_selected_person_id, set_selected_person_id = mo.state(None)
     get_selected_project_id, set_selected_project_id = mo.state(None)
+    # Remembers what's typed in the ambassador search box, the same way as
+    # above. Without this, adding a task (which bumps get_data_version())
+    # would rebuild the search box with no value= and wipe out the typed
+    # name, resetting the whole picker.
+    get_person_search_text, set_person_search_text = mo.state("")
     return (
         get_data_version,
         get_new_project_message,
+        get_person_search_text,
         get_selected_person_id,
         get_selected_project_id,
         get_task_message,
         set_data_version,
         set_new_project_message,
+        set_person_search_text,
         set_selected_person_id,
         set_selected_project_id,
         set_task_message,
@@ -122,7 +129,7 @@ def _(mo):
 
 
 @app.cell
-def _(duckdb, get_data_version, mo):
+def _(duckdb, get_data_version, get_person_search_text, mo, set_person_search_text):
     get_data_version()
     with duckdb.connect("db/database.duckdb", read_only=True) as _connection:
         people = _connection.execute(
@@ -131,8 +138,13 @@ def _(duckdb, get_data_version, mo):
 
     # A plain text box instead of a dropdown: type your full name and the
     # next cell looks it up, instead of opening/clicking through a list of
-    # everyone's names.
+    # everyone's names. value=/on_change= keep the typed text from being
+    # wiped out when get_data_version() changes elsewhere (e.g. right after
+    # adding a task), the same way the project dropdown below keeps its
+    # selection.
     person_search = mo.ui.text(
+        value=get_person_search_text(),
+        on_change=set_person_search_text,
         label="Ambassador",
         placeholder="Type your full name, e.g. Alex Chen",
     )
@@ -140,7 +152,7 @@ def _(duckdb, get_data_version, mo):
 
 
 @app.cell
-def _(mo, people, person_search, set_selected_person_id):
+def _(get_selected_person_id, mo, people, person_search, set_selected_person_id):
     # Resolves the typed text into a person_id. An exact (case-insensitive)
     # full-name match selects right away; anything else shows a short list
     # of close matches to pick from instead of guessing.
@@ -156,28 +168,35 @@ def _(mo, people, person_search, set_selected_person_id):
 
     person_suggestions = None
     person_message = ""
+    _resolved_id = None
     if not _typed:
-        set_selected_person_id(None)
+        pass
     elif len(_exact_matches) == 1:
-        set_selected_person_id(_exact_matches[0][0])
+        _resolved_id = _exact_matches[0][0]
     elif len(_exact_matches) > 1:
         # Two ambassadors can share a full name; let them pick which one.
-        set_selected_person_id(None)
         person_suggestions = mo.ui.dropdown(
             options={name: person_id for person_id, name in _exact_matches},
             label="More than one ambassador has that name — pick yours",
             on_change=set_selected_person_id,
         )
     elif _close_matches:
-        set_selected_person_id(None)
         person_suggestions = mo.ui.dropdown(
             options={name: person_id for person_id, name in _close_matches[:5]},
             label="Did you mean one of these?",
             on_change=set_selected_person_id,
         )
     else:
-        set_selected_person_id(None)
         person_message = "No ambassador found with that name."
+
+    # Only write to state when the resolved id actually changes. This cell
+    # re-runs any time the data version bumps (e.g. after adding a task),
+    # and calling the setter unconditionally on every re-run was creating a
+    # feedback loop: it re-triggered every cell depending on the person id,
+    # including the task-insert cell, which bumped the data version again,
+    # which re-ran this cell again — inserting the same task over and over.
+    if _resolved_id != get_selected_person_id():
+        set_selected_person_id(_resolved_id)
     return person_message, person_suggestions
 
 
@@ -347,8 +366,15 @@ def _(ambassador_first_name, completed_rows, html, mo, mood, todo_rows):
         _banner_mood = "neutral"
         _title = "Tasks to do"
 
+    # selection="single" lets you click a row to pick it; the next cell
+    # reads todo_table.value and shows that task's full details below.
+    todo_table = mo.ui.table(
+        [{"Task": row[1], "Due": str(row[2])} for row in todo_rows],
+        selection="single",
+    )
+
     if todo_rows:
-        _body = f"{mo.ui.table([{'Task': row[1], 'Due': str(row[2])} for row in todo_rows], selection=None)}"
+        _body = f"{todo_table}"
     else:
         _body = (
             "<div class='cc-empty'><span class='cc-empty-icon'>✅</span>"
@@ -363,6 +389,44 @@ def _(ambassador_first_name, completed_rows, html, mo, mood, todo_rows):
             <span class="cc-subhero-chip">{len(todo_rows)}/{_total}</span>
           </div>
           {_body}
+        </div>
+        """
+    )
+    return (todo_table,)
+
+
+@app.cell
+def _(html, mo, todo_rows, todo_table):
+    # todo_table.value holds the clicked row (the "Task"/"Due" dict shown
+    # in the table) once selection="single" lets you pick one; match it
+    # back to the full row fetched earlier so we can show its project and
+    # assignee too, not just the two columns visible in the table.
+    _selected = todo_table.value
+    _task = None
+    if _selected:
+        _picked = _selected[0]
+        for _row in todo_rows:
+            if _row[1] == _picked["Task"] and str(_row[2]) == _picked["Due"]:
+                _task = _row
+                break
+
+    if _task is not None:
+        _, _description, _due_date, _completed, _project_name, _assignee = _task
+        _details_html = (
+            f"<strong>{html.escape(_description)}</strong>"
+            f"<br>Project: {html.escape(_project_name)}"
+            f"<br>Assigned to: {html.escape(_assignee)}"
+            f"<br>Due date: {html.escape(str(_due_date))}"
+            "<br>Status: To do"
+        )
+    else:
+        _details_html = "Click a task above to see its full details."
+
+    mo.Html(
+        f"""
+        <div class="cc-card">
+          <div class="cc-card-title">Task details</div>
+          <div class="cc-helper" style="margin-top:10px;">{_details_html}</div>
         </div>
         """
     )
