@@ -31,7 +31,7 @@ def _():
 
 
 @app.cell
-def _(datetime, people, person):
+def _(datetime, get_selected_person_id, people):
     # Pulled out into its own cell so the greeting banner AND the "tasks to
     # do"/"tasks completed" cards further down can all use the same mood
     # (time-of-day gradient) and first name, instead of each recomputing it.
@@ -44,9 +44,10 @@ def _(datetime, people, person):
         mood, mood_word = "evening", "Evening"
 
     ambassador_first_name = None
-    if person.value is not None:
+    _selected_id = get_selected_person_id()
+    if _selected_id is not None:
         for _person_id, _name in people:
-            if _person_id == person.value:
+            if _person_id == _selected_id:
                 ambassador_first_name = _name.split(" ")[0]
     return ambassador_first_name, mood, mood_word
 
@@ -58,7 +59,7 @@ def _(ambassador_first_name, html, mo, mood, mood_word):
     # doesn't run cells in file order — it runs them in the order their
     # variables depend on each other — so this still works even though
     # `ambassador_first_name` is *created* by a cell that itself depends on
-    # `person`, which is built further down.
+    # `get_selected_person_id`, which is set further down.
     if ambassador_first_name:
         _hero_class = f"cc-hero cc-hero--{mood}"
         _headline = f"Good {mood_word},<br>{html.escape(ambassador_first_name)}"
@@ -99,11 +100,11 @@ def _(mo):
     get_task_message, set_task_message = mo.state("")
     get_new_project_message, set_new_project_message = mo.state("")
     # Remembers which ambassador/project are picked, separately from the
-    # dropdown widgets themselves. get_data_version() changing after ANY
-    # edit (even an unrelated one, like adding a task) makes the person and
-    # project cells below re-run and build brand-new dropdowns; without this,
-    # a fresh dropdown has no selection, so the picker would reset to "--"
-    # after every edit anywhere in the app.
+    # widgets themselves. get_data_version() changing after ANY edit (even
+    # an unrelated one, like adding a task) makes the project dropdown
+    # below re-run and build a brand-new dropdown; without this, a fresh
+    # dropdown has no selection, so the picker would reset to "--" after
+    # every edit anywhere in the app.
     get_selected_person_id, set_selected_person_id = mo.state(None)
     get_selected_project_id, set_selected_project_id = mo.state(None)
     return (
@@ -121,45 +122,76 @@ def _(mo):
 
 
 @app.cell
-def _(duckdb, get_data_version, get_selected_person_id, mo, set_selected_person_id):
+def _(duckdb, get_data_version, mo):
     get_data_version()
     with duckdb.connect("db/database.duckdb", read_only=True) as _connection:
         people = _connection.execute(
             "SELECT person_id, first_name || ' ' || last_name AS name FROM people ORDER BY name"
         ).fetchall()
 
-    _options = {name: person_id for person_id, name in people}
-
-    # Find the name that goes with the previously selected person_id, so a
-    # freshly rebuilt dropdown can be given that name back as its value.
-    _selected_name = None
-    for _name, _id in _options.items():
-        if _id == get_selected_person_id():
-            _selected_name = _name
-
-    # searchable=True turns this into a type-to-filter box: typing any part
-    # of a name narrows the list instead of scrolling through all of them.
-    person = mo.ui.dropdown(
-        options=_options,
-        value=_selected_name,
+    # A plain text box instead of a dropdown: type your full name and the
+    # next cell looks it up, instead of opening/clicking through a list of
+    # everyone's names.
+    person_search = mo.ui.text(
         label="Ambassador",
-        searchable=True,
-        on_change=set_selected_person_id,
+        placeholder="Type your full name, e.g. Alex Chen",
     )
-    return people, person
+    return people, person_search
+
+
+@app.cell
+def _(mo, people, person_search, set_selected_person_id):
+    # Resolves the typed text into a person_id. An exact (case-insensitive)
+    # full-name match selects right away; anything else shows a short list
+    # of close matches to pick from instead of guessing.
+    _typed = person_search.value.strip()
+    _exact_matches = [
+        (person_id, name) for person_id, name in people if name.lower() == _typed.lower()
+    ]
+    _close_matches = []
+    if _typed and not _exact_matches:
+        _close_matches = [
+            (person_id, name) for person_id, name in people if _typed.lower() in name.lower()
+        ]
+
+    person_suggestions = None
+    person_message = ""
+    if not _typed:
+        set_selected_person_id(None)
+    elif len(_exact_matches) == 1:
+        set_selected_person_id(_exact_matches[0][0])
+    elif len(_exact_matches) > 1:
+        # Two ambassadors can share a full name; let them pick which one.
+        set_selected_person_id(None)
+        person_suggestions = mo.ui.dropdown(
+            options={name: person_id for person_id, name in _exact_matches},
+            label="More than one ambassador has that name — pick yours",
+            on_change=set_selected_person_id,
+        )
+    elif _close_matches:
+        set_selected_person_id(None)
+        person_suggestions = mo.ui.dropdown(
+            options={name: person_id for person_id, name in _close_matches[:5]},
+            label="Did you mean one of these?",
+            on_change=set_selected_person_id,
+        )
+    else:
+        set_selected_person_id(None)
+        person_message = "No ambassador found with that name."
+    return person_message, person_suggestions
 
 
 @app.cell
 def _(
     duckdb,
     get_data_version,
+    get_selected_person_id,
     get_selected_project_id,
     mo,
-    person,
     set_selected_project_id,
 ):
     get_data_version()
-    _person_id = person.value
+    _person_id = get_selected_person_id()
     with duckdb.connect("db/database.duckdb", read_only=True) as _connection:
         projects = _connection.execute(
             """
@@ -203,9 +235,9 @@ def _(
 
 
 @app.cell
-def _(duckdb, get_data_version, person, project):
+def _(duckdb, get_data_version, get_selected_person_id, project):
     get_data_version()
-    _person_id = person.value
+    _person_id = get_selected_person_id()
     _project_id = project.value
 
     with duckdb.connect("db/database.duckdb", read_only=True) as _connection:
@@ -258,9 +290,9 @@ def _(duckdb, get_data_version, person, project):
 
 
 @app.cell
-def _(event, html, mo, person, project):
-    # Ambassador + project picker, with event details (and any public
-    # holiday overlap) shown underneath once a project is chosen.
+def _(event, html, mo, person_message, person_search, person_suggestions, project):
+    # Ambassador search box + project picker, with event details (and any
+    # public holiday overlap) shown underneath once a project is chosen.
     _event_html = ""
     if event:
         _name, _city, _region, _country, _event_date, _holiday_name = event[0]
@@ -274,13 +306,27 @@ def _(event, html, mo, person, project):
             _event_html += f"<br>⚠️ Overlaps with the public holiday: {html.escape(_holiday_name)}"
         _event_html += "</div>"
 
-    _picker = mo.hstack([person, project])
+    # The suggestions dropdown only appears when the typed name needs
+    # disambiguating (no exact match, or more than one ambassador shares a
+    # name); otherwise it's just the search box and the project picker.
+    _picker_items = [person_search]
+    if person_suggestions is not None:
+        _picker_items.append(person_suggestions)
+    _picker_items.append(project)
+    _picker = mo.hstack(_picker_items)
+
+    _message_html = ""
+    if person_message:
+        _message_html = (
+            f"<div class='cc-helper' style='margin-top:12px;'>{html.escape(person_message)}</div>"
+        )
 
     mo.Html(
         f"""
         <div class="cc-card">
           <div class="cc-card-title">Type Your Name &amp; Pick Your Project</div>
           <div style="margin-top:12px;">{_picker}</div>
+          {_message_html}
           {_event_html}
         </div>
         """
@@ -356,9 +402,9 @@ def _(ambassador_first_name, completed_rows, html, mo, mood, todo_rows):
 
 
 @app.cell
-def _(alt, duckdb, get_data_version, person, project):
+def _(alt, duckdb, get_data_version, get_selected_person_id, project):
     get_data_version()
-    _person_id = person.value
+    _person_id = get_selected_person_id()
     _project_id = project.value
     with duckdb.connect("db/database.duckdb", read_only=True) as _connection:
         status_counts = _connection.execute(
@@ -551,11 +597,11 @@ def _(
     set_data_version,
     set_task_message,
 ):
-    # Read the selected ids from state, not from person.value/project.value.
-    # The person/project dropdowns are rebuilt every time get_data_version()
-    # changes (including right after this cell's own insert), so reading
-    # them here would make this cell re-run itself and insert the same
-    # task over and over.
+    # Read the selected ids from state, not from the search box/dropdown
+    # directly. The cells that resolve them are re-run every time
+    # get_data_version() changes (including right after this cell's own
+    # insert), so reading them here would make this cell re-run itself and
+    # insert the same task over and over.
     _person_id = get_selected_person_id()
     _project_id = get_selected_project_id()
     if add_task.value:
@@ -624,9 +670,10 @@ def _(
     set_data_version,
     set_new_project_message,
 ):
-    # Same reason as the "add a task" cell above: read the ambassador id from
-    # state instead of person.value, so this cell does not get re-run (and
-    # insert the same project again) whenever get_data_version() changes.
+    # Same reason as the "add a task" cell above: read the ambassador id
+    # from state instead of from the search box directly, so this cell does
+    # not get re-run (and insert the same project again) whenever
+    # get_data_version() changes.
     _person_id = get_selected_person_id()
     if create_project.value:
         _name = new_project_name.value.strip()
