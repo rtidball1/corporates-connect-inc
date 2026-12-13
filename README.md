@@ -24,9 +24,11 @@ First downloaded 2026-12-08, and re-downloaded fresh every time `db/build.py` ru
 
 If the link above does not load, run it from this repository instead with `uv run marimo run app.py --port 8080`.
 
+**Repo:** https://github.com/rtidball1/corporates-connect-inc
+
 This is for a Corporates Connect ambassador or co-lead. Choose your name and a project to see your assigned tasks, completed work, and the event's date (flagged if it falls on a public holiday). Enter an event city, audience, and theme to generate promotion ideas. The OpenRouter key is optional for viewing tasks and required for AI ideas.
 
-Walkthrough video: *(added after recording, by 12/17)*
+Walkthrough video: *(adding recording, by 12/17)*
 
 ## The person who tried it
 
