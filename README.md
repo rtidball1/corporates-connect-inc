@@ -52,7 +52,7 @@ The result appears at the bottom of the page under **Data check (for grading)**.
 
 ## The verification question
 
-When I tried to add a new task and then add it, the whole app reset: the ambassador name cleared and the project list went empty. The agent's code recalculated the selected person from scratch every time the cell re-ran, and since the typed text wasn't an exact match, it came back empty and overwrote my pick. We changed it to keep the current selection unless the typed name really changed. I checked it by typing "Chen", picking Avery, adding a task, and confirming the name, project and new task all stayed on screen. See [commit 0789b44](https://github.com/rtidball1/corporates-connect-inc/commit/0789b44).
+When I picked a name from the "Did you mean one of these?" list, typed a task under "What needs to get done?" in the "Add a task to this project" card, and clicked "Add task to project," it looked like it didn't work and the whole screen cleared: the ambassador name went blank and the project list went empty. The agent's code recalculated the selected person from scratch every time the cell re-ran. Since the typed text wasn't an exact match, it came back empty and overwrote my pick. We changed it to keep the current selection unless the typed name really changed. I checked it by typing "Chen", picking Avery, adding a task, and confirming the name, project and new task all stayed on screen. See [commit 0789b44](https://github.com/rtidball1/corporates-connect-inc/commit/0789b44).
 
 ## Going further
 
