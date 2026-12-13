@@ -25,11 +25,29 @@ def load_rows(connection, table_name, csv_name, columns):
     )
 
 
+def refresh_holidays():
+    """Download the latest public holidays, or keep the committed copy.
+
+    get_holidays.py only writes public_holidays.csv after both countries
+    download, so if the Nager.Date API is down or slow, the CSV already in
+    db/data is still complete. Falling back to it keeps a Render deploy from
+    failing just because the API had a bad moment.
+    """
+    try:
+        subprocess.run(
+            [sys.executable, str(DB_DIR / "get_holidays.py")],
+            check=True,
+            timeout=90,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        print(
+            "Could not download public holidays; "
+            "using the committed db/data/public_holidays.csv instead."
+        )
+
+
 def build_database():
-    subprocess.run(
-        [sys.executable, str(DB_DIR / "get_holidays.py")],
-        check=True,
-    )
+    refresh_holidays()
 
     if DATABASE.exists():
         DATABASE.unlink()

@@ -11,12 +11,12 @@ Which tables the answer comes from, and how they connect: The task list will use
 
 What the AI step does for the user: The AI step will help ambassadors promote an event. They can provide the event’s city, target audience, and theme to get promotion ideas and a starter list of local businesses or organizations to research and contact about promoting the event to young professionals and interns. Ambassadors can turn ideas they choose into assigned tasks and check that each business is a good fit before reaching out.
 
-## Real data source
+### Where the real data comes from
 
-The `public_holidays` table is loaded by `db/get_holidays.py` from the Nager.Date public-holiday API:
+The `public_holidays` table is loaded by [`db/get_holidays.py`](./db/get_holidays.py) from the Nager.Date public-holiday API:
 <https://date.nager.at/api/v3/PublicHolidays/2027/CA> and
 <https://date.nager.at/api/v3/PublicHolidays/2027/US>.
-First downloaded 2026-12-08, and re-downloaded fresh every time `db/build.py` runs.
+First downloaded 2026-12-08, and downloaded again every time `db/build.py` runs. If the API can't be reached, the build keeps the copy committed in `db/data/public_holidays.csv`.
 
 ## How to use it
 
@@ -26,7 +26,7 @@ If the link above does not load, run it from this repository instead with `uv ru
 
 **Repo:** https://github.com/rtidball1/corporates-connect-inc
 
-This is for a Corporates Connect ambassador or co-lead. Choose your name and a project to see your assigned tasks, completed work, and the event's date (flagged if it falls on a public holiday). Enter an event city, audience, and theme to generate promotion ideas. The OpenRouter key is optional for viewing tasks and required for AI ideas.
+This is for a Corporates Connect ambassador or co-lead. Type your name (for example, Taylor Chen) and pick your project to see your tasks to do, your completed tasks, and your event's date, along with any public holiday within a week of it. Click a task to see its details and mark it complete. Enter the event's city, audience, and theme to get promotion ideas and organizations to research, then add the ones you like to your own tasks.
 
 Walkthrough video: *(adding recording, by 12/17)*
 
@@ -36,20 +36,31 @@ Jessica, a past ambassador and event attendee, tried the app as if she were an a
 
 ## How I know these numbers are right
 
-The app includes a number check for the people table. SQL counts the rows, while a Python `for` loop reads the same CSV and counts rows. The cell shows whether they agree.
+The task cards show how many tasks the selected ambassador has to do and has completed (the chip in the corner, such as `2/3`). Those counts come from the SQL join. The check in [app.py](./app.py#L662-L703) computes the same two numbers again in Python: it reads the raw `tasks` and `project_members` rows with no join or filter in SQL, loops over every task, and counts the ones assigned to the selected person on the selected project, where that person is a member of the project, split by whether `completed_date` is empty. It then compares those counts with the SQL join's.
+
+The result appears at the bottom of the page under **Data check (for grading)**. For Taylor Chen on the Boston Young Professionals Roundtable, the SQL join shows 2 to do and 1 completed, the loop counts 2 and 1, and the cell shows `They agree: True`. The check runs again after every change, so it still agrees after a task is added or marked complete.
 
 ## Your SQL join and your AI step
 
-**The join**, in [app.py](./app.py#L296-L330): connects `tasks.project_id` to `projects.project_id`, `tasks.assigned_to` to `people.person_id`, and `project_members` to confirm the person belongs to the project. Before the join, `project_members` has 20 rows and `tasks` has 48 rows; the result is filtered to one person and one project.
+**The join**, in [app.py](./app.py#L321-L338): connects `tasks.project_id` to `projects.project_id`, `tasks.assigned_to` to `people.person_id`, and `project_members` to confirm the person belongs to the project. Before the join, `project_members` has 20 rows and `tasks` has 48 rows; the result is filtered to one person and one project. A second join, in [app.py](./app.py#L352-L366), connects `events` to `public_holidays` on country, province or state, and a date within 7 days of the event.
 
-**The AI step**, in [app.py](./app.py#L645-L690): sends the city's name, target audience, and theme to OpenRouter and asks for three promotion ideas and three organizations to research. It uses the key from `OPENROUTER_API_KEY`, never from committed source.
+<!-- TODO: add why each one is there (pick a draft) -->
+
+**The AI step**, in [app.py](./app.py#L725-L770): sends the city's name, target audience, and theme to OpenRouter and asks for three promotion ideas and three organizations to research. It uses the key from `OPENROUTER_API_KEY`, never from committed source.
+
+<!-- TODO: add why the product needs the AI step (pick a draft) -->
 
 ## The verification question
 
+<!-- TODO: replace this with your answer (pick a draft) -->
 The AI verification question will point to a final app cell and record whether output was accepted or corrected after testing.
 
 ## Going further
 
-The app is not read-only: ambassadors can write back to the database from the page itself. The "Add a task to this project" and "Create a new event/project" forms insert new rows into `tasks` and `projects` (and `project_members`), and the task list and chart update immediately because every insert bumps a shared `get_data_version()` counter that the display cells depend on.
+**AI ideas become tasks.** Under the promotion ideas, an ambassador can pick any idea, or "Research <organization>", and click **Add as my task** ([app.py](./app.py#L773-L827)). It is inserted into `tasks` for that ambassador and project and shows up in their task list right away. The AI's answer is kept in `mo.state`, so the ideas stay on screen after one is added instead of disappearing when the page refreshes its data. This completes the last step of my plan: "Ambassadors can turn ideas they choose into assigned tasks."
 
-The real-data table also stays current on its own: `db/build.py` calls `db/get_holidays.py` every time it runs, so `public_holidays` is re-downloaded from the Nager.Date API on each rebuild instead of being a one-time snapshot, and the event cards flag an event date that lands on one of those holidays.
+**Holidays near the event, not just on it.** None of our event dates is a holiday, so checking only for an exact match never showed the real data. The event card now lists any public holiday within a week of the event, for the event's own country and province or state. It shows Victoria Day four days after the Toronto mixer and Juneteenth the day after the Boston roundtable, which matter for attendance and promotion timing. Matching on the province also fixed a bug where a holiday in one province (for example, Quebec's National Holiday) would have been flagged for an event in another province.
+
+**The app writes to the database.** The "Add a task to this project", "Add as my task", "Mark as complete" and "Create a new event/project" controls insert or update rows in `tasks`, `projects` and `project_members`. The task list, chart and number check update immediately, because every change bumps a shared `get_data_version()` counter that the display cells depend on. One limit: on Render's free plan the database file is rebuilt from the committed CSVs on every deploy and restart, so changes made on the live link are not kept for good. Keeping them would need a hosted database.
+
+**The real data stays current.** `db/build.py` downloads `public_holidays` again from the Nager.Date API on every build, instead of keeping a one-time snapshot. If the API is down, the build falls back to the committed CSV, so a bad moment at the API can't break a Render deploy.

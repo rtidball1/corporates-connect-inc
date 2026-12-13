@@ -115,7 +115,19 @@ def _(mo):
     # would rebuild the search box with no value= and wipe out the typed
     # name, resetting the whole picker.
     get_person_search_text, set_person_search_text = mo.state("")
+    # The AI's last answer, kept in state so it is still on screen after the
+    # ambassador adds one of its ideas as a task. Otherwise the task insert
+    # bumps get_data_version(), the event/city inputs are rebuilt, the AI
+    # cell re-runs without a click, and the ideas would disappear.
+    get_ai_result, set_ai_result = mo.state(
+        {"ideas": [], "organizations": [], "message": "Choose inputs, then generate ideas."}
+    )
+    get_idea_message, set_idea_message = mo.state("")
     return (
+        get_ai_result,
+        get_idea_message,
+        set_ai_result,
+        set_idea_message,
         get_complete_message,
         get_data_version,
         get_new_project_message,
@@ -326,13 +338,30 @@ def _(duckdb, get_data_version, get_selected_person_id, project):
         ).fetchall()
         event = _connection.execute(
             """
-            SELECT e.name, e.city, e.province_or_state, e.country, e.event_date,
-                   h.name AS holiday_name
+            SELECT e.name, e.city, e.province_or_state, e.country, e.event_date
             FROM events e
-            LEFT JOIN public_holidays h
-              ON h.country = e.country
-             AND h.holiday_date = e.event_date
             WHERE e.project_id = ?
+            """,
+            [_project_id],
+        ).fetchall()
+        # Public holidays (the real data, from the Nager.Date API) within a
+        # week either side of the event. A holiday counts if it is national
+        # (no province/state listed) or is for the event's own province or
+        # state, so a Quebec-only holiday is not flagged for a Toronto event.
+        # The API writes regions as "CA-ON"/"US-MA"; events store "ON"/"MA".
+        nearby_holidays = _connection.execute(
+            """
+            SELECT h.name, h.holiday_date,
+                   h.holiday_date - e.event_date AS days_from_event
+            FROM events e
+            JOIN public_holidays h
+              ON h.country = e.country
+             AND coalesce(h.province_or_state, '')
+                 IN ('', e.country || '-' || e.province_or_state)
+             AND h.holiday_date BETWEEN e.event_date - INTERVAL 7 DAY
+                                    AND e.event_date + INTERVAL 7 DAY
+            WHERE e.project_id = ?
+            ORDER BY h.holiday_date
             """,
             [_project_id],
         ).fetchall()
@@ -344,25 +373,48 @@ def _(duckdb, get_data_version, get_selected_person_id, project):
         before_tasks,
         completed_rows,
         event,
+        nearby_holidays,
         todo_rows,
     )
 
 
 @app.cell
-def _(event, html, mo, person_message, person_search, person_suggestions, project):
+def _(
+    event,
+    html,
+    mo,
+    nearby_holidays,
+    person_message,
+    person_search,
+    person_suggestions,
+    project,
+):
     # Ambassador search box + project picker, with event details (and any
-    # public holiday overlap) shown underneath once a project is chosen.
+    # public holidays within a week of the event) shown underneath once a
+    # project is chosen.
     _event_html = ""
     if event:
-        _name, _city, _region, _country, _event_date, _holiday_name = event[0]
+        _name, _city, _region, _country, _event_date = event[0]
         _event_html = (
             "<div class='cc-helper' style='margin-top:16px;'>"
             f"<strong>{html.escape(_name)}</strong> &middot; "
             f"{html.escape(str(_event_date))} &middot; "
             f"{html.escape(_city)}, {html.escape(_region)}, {html.escape(_country)}"
         )
-        if _holiday_name:
-            _event_html += f"<br>⚠️ Overlaps with the public holiday: {html.escape(_holiday_name)}"
+        for _holiday_name, _holiday_date, _days in nearby_holidays:
+            if _days == 0:
+                _when = "falls on the event date"
+            elif _days > 0:
+                _when = f"is {_days} day{'s' if _days != 1 else ''} after the event"
+            else:
+                _when = f"is {-_days} day{'s' if _days != -1 else ''} before the event"
+            _icon = "⚠️" if _days == 0 else "📅"
+            _event_html += (
+                f"<br>{_icon} {html.escape(_holiday_name)} ({html.escape(str(_holiday_date))}) "
+                f"{_when}. Plan promotion and attendance around it."
+            )
+        if not nearby_holidays:
+            _event_html += "<br>No public holidays within a week of this event."
         _event_html += "</div>"
 
     # The suggestions dropdown only appears when the typed name needs
@@ -608,19 +660,47 @@ def _(chart, mo):
 
 
 @app.cell
-def _(duckdb, get_data_version):
+def _(
+    completed_rows,
+    duckdb,
+    get_data_version,
+    get_selected_person_id,
+    project,
+    todo_rows,
+):
+    # Number check (README section 4). The task cards show how many tasks
+    # the selected ambassador has to do and has completed (the "2/3" chips).
+    # Those counts come from the SQL join. Here the same two numbers are
+    # computed again with a plain Python loop over the raw tasks and
+    # project_members rows, with no join, filter or count in SQL.
     get_data_version()
+    _person_id = get_selected_person_id()
+    _project_id = project.value
     with duckdb.connect("db/database.duckdb", read_only=True) as _connection:
-        sql_count = _connection.execute("SELECT count(*) FROM people").fetchone()[0]
+        _all_tasks = _connection.execute(
+            "SELECT project_id, assigned_to, completed_date FROM tasks"
+        ).fetchall()
+        _members = _connection.execute(
+            "SELECT person_id, project_id FROM project_members"
+        ).fetchall()
 
-    person_count_by_loop = 0
-    with open("db/data/people.csv", newline="") as file:
-        import csv
-        for row in csv.DictReader(file):
-            person_count_by_loop += 1
+    loop_todo = 0
+    loop_done = 0
+    for _task_project, _assignee, _completed_date in _all_tasks:
+        if (
+            _assignee == _person_id
+            and _task_project == _project_id
+            and (_assignee, _task_project) in _members
+        ):
+            if _completed_date is None:
+                loop_todo += 1
+            else:
+                loop_done += 1
 
-    agrees = sql_count == person_count_by_loop
-    return agrees, person_count_by_loop, sql_count
+    sql_todo = len(todo_rows)
+    sql_done = len(completed_rows)
+    agrees = (loop_todo, loop_done) == (sql_todo, sql_done)
+    return agrees, loop_done, loop_todo, sql_done, sql_todo
 
 
 @app.cell
@@ -643,13 +723,12 @@ def _(mo):
 
 
 @app.cell
-def _(audience, city, generate, json, mo, os, requests, theme):
+def _(audience, city, generate, json, os, requests, set_ai_result, theme):
     # ai_ideas/ai_organizations hold the AI's actual answer (as plain lists
     # of strings), and ai_message holds a placeholder/error string instead,
-    # for whenever there is nothing to show yet. Splitting these apart (the
-    # AI step used to return one pre-formatted markdown string) lets the
-    # display cell below style the two lists as bullet lists that match the
-    # rest of the page, rather than relying on markdown's own styling.
+    # for whenever there is nothing to show yet. They are saved with
+    # set_ai_result only after a click, so a re-run without a click (for
+    # example after a task is added) leaves the last answer on screen.
     ai_ideas = []
     ai_organizations = []
     ai_message = ""
@@ -681,43 +760,113 @@ def _(audience, city, generate, json, mo, os, requests, theme):
                 response.raise_for_status()
                 content = response.json()["choices"][0]["message"]["content"]
                 parsed = json.loads(content)
-                ai_ideas = parsed["ideas"]
-                ai_organizations = parsed["organizations"]
+                ai_ideas = [str(idea) for idea in parsed["ideas"]]
+                ai_organizations = [str(org) for org in parsed["organizations"]]
             except Exception as error:
                 ai_message = f"AI request failed: {type(error).__name__}: {error}"
-    else:
-        ai_message = "Choose inputs, then generate ideas."
-    return ai_ideas, ai_message, ai_organizations
+        set_ai_result(
+            {"ideas": ai_ideas, "organizations": ai_organizations, "message": ai_message}
+        )
+    return
+
+
+@app.cell
+def _(get_ai_result, mo):
+    # Going further: the plan said ambassadors could turn the AI ideas they
+    # choose into assigned tasks. Every idea, and a "Research ..." task for
+    # every organization, is offered in this dropdown.
+    _ai = get_ai_result()
+    _choices = list(_ai["ideas"]) + [f"Research {org}" for org in _ai["organizations"]]
+    # Task descriptions are kept short enough to read in the task table.
+    _choices = [choice[:200] for choice in _choices]
+    idea_choice = mo.ui.dropdown(
+        options=_choices,
+        value=_choices[0] if _choices else None,
+        label="Turn into a task",
+    )
+    add_idea = mo.ui.run_button(label="Add as my task")
+    return add_idea, idea_choice
 
 
 @app.cell
 def _(
-    ai_ideas,
-    ai_message,
-    ai_organizations,
+    add_idea,
+    duckdb,
+    get_data_version,
+    get_selected_person_id,
+    get_selected_project_id,
+    idea_choice,
+    set_data_version,
+    set_idea_message,
+):
+    # Same pattern as "Add task to project" below: ids come from state, so
+    # a data-version bump does not re-run this cell and insert twice.
+    _person_id = get_selected_person_id()
+    _project_id = get_selected_project_id()
+    if add_idea.value:
+        if _person_id is None or _project_id is None:
+            set_idea_message("Select an ambassador and a project above before adding a task.")
+        elif not idea_choice.value:
+            set_idea_message("Generate ideas, then pick one to add.")
+        else:
+            _description = idea_choice.value
+            with duckdb.connect("db/database.duckdb") as _connection:
+                _next_id = _connection.execute(
+                    "SELECT COALESCE(MAX(task_id), 0) + 1 FROM tasks"
+                ).fetchone()[0]
+                _connection.execute(
+                    """
+                    INSERT INTO tasks
+                    (task_id, project_id, description, assigned_to, due_date, completed_date)
+                    VALUES (?, ?, ?, ?, DATE '2027-06-30', NULL)
+                    """,
+                    [_next_id, _project_id, _description, _person_id],
+                )
+            set_idea_message(f"Added to your tasks: {_description}")
+            set_data_version(get_data_version() + 1)
+    return
+
+
+@app.cell
+def _(
+    add_idea,
     audience,
     city,
     generate,
+    get_ai_result,
+    get_idea_message,
     html,
+    idea_choice,
     mo,
     theme,
 ):
     _controls = mo.vstack([mo.hstack([city, audience, theme]), generate])
+    _ai = get_ai_result()
+    _ideas = _ai["ideas"]
+    _organizations = _ai["organizations"]
+    _message = _ai["message"]
 
-    if ai_ideas or ai_organizations:
+    if _ideas or _organizations:
         # html.escape on every AI-returned string before it goes into this
         # hand-built HTML, since the AI's text is not trusted input and
         # this is no longer passed through mo.md's own escaping.
-        _idea_items = "".join(f"<li>{html.escape(idea)}</li>" for idea in ai_ideas)
-        _org_items = "".join(f"<li>{html.escape(org)}</li>" for org in ai_organizations)
+        _idea_items = "".join(f"<li>{html.escape(idea)}</li>" for idea in _ideas)
+        _org_items = "".join(f"<li>{html.escape(org)}</li>" for org in _organizations)
         _result = f"""
         <div class="cc-subtitle">Promotion ideas</div>
         <ul class="cc-bullet-list">{_idea_items}</ul>
         <div class="cc-subtitle">Organizations to research</div>
         <ul class="cc-bullet-list">{_org_items}</ul>
+        <div class="cc-subtitle">Like one? Add it to your tasks</div>
+        <div style="margin-top:8px;">{mo.hstack([idea_choice, add_idea], justify="start")}</div>
+        <div class="cc-helper" style="margin-top:8px;">Check that an organization is a good fit before you reach out.</div>
         """
+        if get_idea_message():
+            _result += (
+                f"<div class='cc-helper' style='margin-top:8px;'>{html.escape(get_idea_message())}</div>"
+            )
     else:
-        _result = f"<div class='cc-helper'>{html.escape(ai_message)}</div>"
+        _result = f"<div class='cc-helper'>{html.escape(_message)}</div>"
 
     mo.Html(
         f"""
@@ -943,7 +1092,18 @@ def _(base64, mo):
 
 
 @app.cell
-def _(agrees, before_members, before_tasks, completed_rows, mo, person_count_by_loop, sql_count, todo_rows):
+def _(
+    agrees,
+    before_members,
+    before_tasks,
+    completed_rows,
+    loop_done,
+    loop_todo,
+    mo,
+    sql_done,
+    sql_todo,
+    todo_rows,
+):
     # Grading-only details, tucked into a collapsed accordion so the
     # everyday ambassador view stays clean. The counts above still run on
     # every page load either way — collapsing only hides the text, it
@@ -953,9 +1113,10 @@ def _(agrees, before_members, before_tasks, completed_rows, mo, person_count_by_
         f"**Join row counts:** project_members has {before_members} rows; "
         f"tasks has {before_tasks} rows; the task/project/person join currently "
         f"shows {_joined_rows} rows for the selected ambassador and project.\n\n"
-        f"**Number check:** the SQL count of people is {sql_count}. "
-        f"The Python loop count of the same CSV is {person_count_by_loop}. "
-        f"They agree: **{agrees}**."
+        f"**Number check** for the selected ambassador and project: the SQL "
+        f"join shows **{sql_todo}** to do and **{sql_done}** completed. A Python "
+        f"loop over the raw tasks table counts **{loop_todo}** to do and "
+        f"**{loop_done}** completed. They agree: **{agrees}**."
     )
     mo.accordion({"Data check (for grading)": _content})
     return
