@@ -44,16 +44,15 @@ The result appears at the bottom of the page under **Data check (for grading)**.
 
 **The join**, in [app.py](./app.py#L321-L338): connects `tasks.project_id` to `projects.project_id`, `tasks.assigned_to` to `people.person_id`, and `project_members` to confirm the person belongs to the project. Before the join, `project_members` has 20 rows and `tasks` has 48 rows; the result is filtered to one person and one project. A second join, in [app.py](./app.py#L352-L366), connects `events` to `public_holidays` on country, province or state, and a date within 7 days of the event.
 
-<!-- TODO: add why each one is there (pick a draft) -->
+**Why the join:** An ambassador should only see their own work. Joining tasks to people and projects gives each task a name and a project, and joining `project_members` makes sure a task only shows up for someone who actually belongs to that project.
 
 **The AI step**, in [app.py](./app.py#L725-L770): sends the city's name, target audience, and theme to OpenRouter and asks for three promotion ideas and three organizations to research. It uses the key from `OPENROUTER_API_KEY`, never from committed source.
 
-<!-- TODO: add why the product needs the AI step (pick a draft) -->
+**Why the AI step:** When I started Corporates Connect, I spent hours figuring out which local groups to contact for each new city. New ambassadors face the same blank page. The AI step gives them three promotion ideas and three organizations to research in seconds. They still check that each organization is a good fit before reaching out, but they no longer start from nothing.
 
 ## The verification question
 
-<!-- TODO: replace this with your answer (pick a draft) -->
-The AI verification question will point to a final app cell and record whether output was accepted or corrected after testing.
+When I tried to add a new task and then add it, the whole app reset: the ambassador name cleared and the project list went empty. The agent's code recalculated the selected person from scratch every time the cell re-ran, and since the typed text wasn't an exact match, it came back empty and overwrote my pick. We changed it to keep the current selection unless the typed name really changed. I checked it by typing "Chen", picking Avery, adding a task, and confirming the name, project and new task all stayed on screen. See [commit 0789b44](https://github.com/rtidball1/corporates-connect-inc/commit/0789b44).
 
 ## Going further
 
