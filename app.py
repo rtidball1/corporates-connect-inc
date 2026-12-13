@@ -67,7 +67,7 @@ def _(ambassador_first_name, html, mo, mood, mood_word):
     else:
         _hero_class = "cc-hero cc-hero--neutral"
         _headline = "Welcome to<br>Corporates Connect"
-        _sub = "Type your name below to see your tasks."
+        _sub = "Type your name below to see your tasks. Trying it out? Use Taylor Chen."
 
     mo.Html(
         f"""
@@ -163,7 +163,7 @@ def _(duckdb, get_data_version, get_person_search_text, mo, set_person_search_te
         value=get_person_search_text(),
         on_change=set_person_search_text,
         label="Ambassador",
-        placeholder="Type your full name, e.g. Alex Chen",
+        placeholder="Type your full name, e.g. Taylor Chen",
     )
     return people, person_search
 
