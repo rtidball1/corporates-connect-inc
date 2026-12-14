@@ -28,7 +28,7 @@ If the link above does not load, run it from this repository instead with `uv ru
 
 This is for a Corporates Connect ambassador or co-lead. Type your name (for example, Taylor Chen) and pick your project to see your tasks to do, your completed tasks, and your event's date, along with any public holiday within a week of it. Click a task to see its details and mark it complete. Enter the event's city, audience, and theme to get promotion ideas and organizations to research, then add the ones you like to your own tasks.
 
-Walkthrough video: *(adding recording, by 12/17)*
+**Walkthrough video:** <https://babson.webex.com/babson/ldr.php?RCID=12415f8cab9f3d5555e3ea77b236fdac>
 
 ## The person who tried it
 
