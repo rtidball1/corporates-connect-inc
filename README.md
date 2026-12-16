@@ -40,7 +40,7 @@ The task cards show how many tasks the selected ambassador has to do and has com
 
 The result appears at the bottom of the page under **Data check (for grading)**. For Taylor Chen on the Boston Young Professionals Roundtable, the SQL join shows 2 to do and 1 completed, the loop counts 2 and 1, and the cell shows `They agree: True`. The check runs again after every change, so it still agrees after a task is added or marked complete.
 
-## Your SQL join and your AI step
+## My SQL join and AI step
 
 **The join**, in [app.py](./app.py#L321-L338): connects `tasks.project_id` to `projects.project_id`, `tasks.assigned_to` to `people.person_id`, and `project_members` to confirm the person belongs to the project. Before the join, `project_members` has 20 rows and `tasks` has 48 rows; the result is filtered to one person and one project. A second join, in [app.py](./app.py#L352-L366), connects `events` to `public_holidays` on country, province or state, and a date within 7 days of the event.
 
